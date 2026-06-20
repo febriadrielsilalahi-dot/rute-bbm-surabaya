@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Pemantauan Rute SPBU</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; padding:0; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; height:100vh; overflow:hidden; background:#0b2f5b; }
+        #app { height:100vh; display:grid; grid-template-rows:102px 1fr; }
+        .topbar { background:linear-gradient(110deg,#ffffff 0%,#ffffff 72%,#f5f7fb 72%,#f5f7fb 82%,#0056b8 82%,#0056b8 94%,#e31b23 94%); display:flex; align-items:center; padding:16px 28px; border-bottom:3px solid #003b7a; box-shadow:0 4px 14px rgba(0,0,0,.2); z-index:1000; }
+        .logo-wrap { display:flex; align-items:center; padding-right:26px; margin-right:26px; border-right:1px solid #d5d9df; }
+        .logo { width:180px; max-height:70px; object-fit:contain; }
+        .title-block h1 { margin:0; color:#003b7a; font-size:29px; letter-spacing:.5px; font-weight:800; }
+        .title-block p { margin:4px 0 0; color:#777; font-size:20px; }
+        .main { min-height:0; display:grid; grid-template-columns:395px 1fr; }
+        #sidebar { background:linear-gradient(180deg,#082d5b 0%,#062244 55%,#031a35 100%); color:white; overflow-y:auto; display:flex; flex-direction:column; border-right:3px solid #003b7a; }
+        .side-header { padding:22px 20px 14px; }
+        .side-title { display:flex; align-items:center; gap:12px; font-size:21px; font-weight:800; margin-bottom:18px; }
+        .side-title span:first-child { font-size:26px; }
+        .btn-all { width:100%; border:0; padding:15px; border-radius:7px; cursor:pointer; font-weight:800; font-size:15px; letter-spacing:.3px; color:white; background:linear-gradient(135deg,#e31b23,#c9151c); box-shadow:0 6px 12px rgba(227,27,35,.25); }
+        .btn-all:hover { filter:brightness(1.08); }
+        .route-list { padding:0 20px 20px; }
+        .loading { padding:20px; text-align:center; font-style:italic; color:#d8e8ff; }
+        .route-card { position:relative; padding:17px 18px 17px 26px; margin-bottom:8px; border-radius:7px; cursor:pointer; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.11); transition:.25s; box-shadow:0 2px 8px rgba(0,0,0,.12); overflow:hidden; }
+        .route-card::before { content:''; position:absolute; left:0; top:0; width:6px; height:100%; background:var(--route-color,#0b73ff); }
+        .route-card:hover { background:rgba(255,255,255,.14); transform:translateY(-1px); }
+        .route-card.active { background:linear-gradient(135deg,rgba(0,86,184,.95),rgba(0,56,120,.95)); border-color:#8dc5ff; }
+        .route-title { font-weight:800; font-size:18px; margin-bottom:12px; }
+        .route-details { font-size:14px; line-height:1.8; color:#e9f2ff; }
+        .footer-brand { margin-top:auto; padding:14px 18px; background:linear-gradient(135deg,#e31b23,#c9151c); font-weight:700; display:flex; align-items:center; gap:10px; }
+        #map-wrap { position:relative; min-width:0; min-height:0; }
+        #map { width:100%; height:100%; }
+        .legend-button { position:absolute; top:20px; right:20px; z-index:700; background:white; border-radius:6px; padding:13px 18px; font-weight:700; color:#111; box-shadow:0 4px 14px rgba(0,0,0,.25); display:flex; align-items:center; gap:10px; }
+        .bottom-legend { position:absolute; left:22px; bottom:22px; z-index:700; background:white; color:#111; padding:14px 18px; border-radius:6px; display:flex; gap:26px; align-items:center; font-size:14px; box-shadow:0 4px 16px rgba(0,0,0,.28); }
+        .leg-item { display:flex; align-items:center; gap:9px; white-space:nowrap; }
+        .dot { width:24px; height:24px; border-radius:50%; display:inline-block; }
+        .dot.red { background:#e31b23; }
+        .dot.blue { background:#0056d6; }
+        .line-sample { width:55px; height:5px; background:#0056d6; display:inline-block; border-radius:8px; }
+        .nomor-titik { width:32px; height:32px; line-height:27px; text-align:center; border-radius:50%; font-size:16px; font-weight:900; color:white; background:#0056d6; border:3px solid white; box-shadow:0 2px 7px rgba(0,0,0,.45); }
+        .nomor-depot { width:58px; height:58px; line-height:16px; padding-top:12px; font-size:11px; background:#e31b23; border:3px solid white; color:white; text-align:center; border-radius:50%; font-weight:900; box-shadow:0 3px 9px rgba(0,0,0,.45); }
+        .leaflet-popup-content-wrapper { border-radius:8px; }
+        @media(max-width:900px) { .main { grid-template-columns:300px 1fr; } .logo { width:135px; } .title-block h1 { font-size:22px; } .title-block p { font-size:15px; } }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="topbar">
+        <div class="logo-wrap"><img class="logo" src="data:image/png;base64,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" alt="Pertamina Patra Niaga"></div>
+        <div class="title-block">
+            <h1>SISTEM PEMANTAUAN RUTE SPBU</h1>
+            <p>Monitoring Distribusi BBM - Integrated Terminal Surabaya</p>
+        </div>
+    </div>
+
+    <div class="main">
+        <div id="sidebar">
+            <div class="side-header">
+                <div class="side-title"><span>🚚</span><span>RUTE DISTRIBUSI</span></div>
+                <button class="btn-all" @click="tampilkanSemuaRute()">🗺️ &nbsp; LIHAT SEMUA RUTE</button>
+            </div>
+            <div v-if="routes.length === 0" class="loading">Memuat data rute...</div>
+            <div class="route-list">
+                <div v-for="route in routes" :key="route.id_rute" class="route-card" :class="{ active: activeRouteId === route.id_rute }" :style="{ '--route-color': getRouteColor(route.id_rute) }" @click="pilihRute(route)">
+                    <div class="route-title">Truk {{ route.id_rute }} <span v-if="route.nopol">({{ route.nopol }})</span></div>
+                    <div class="route-details">
+                        ⛽ &nbsp; Muatan: {{ Number(route.total_muatan).toLocaleString('id-ID') }} / {{ Number(route.kapasitas).toLocaleString('id-ID') }} L<br>
+                        🗺️ &nbsp; Jumlah SPBU: {{ route.waypoints.length - 2 }} Titik
+                    </div>
+                </div>
+            </div>
+            <div class="footer-brand">🛡️ Integrated Terminal Surabaya</div>
+        </div>
+
+        <div id="map-wrap">
+            <div id="map"></div>
+            <div class="legend-button">☷ &nbsp; Legenda</div>
+            <div class="bottom-legend">
+                <div class="leg-item"><span class="dot red"></span>Depot</div>
+                <div class="leg-item"><span class="dot blue"></span>SPBU (Titik Kunjungan)</div>
+                <div class="leg-item"><span class="line-sample"></span>Rute Distribusi</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const { createApp } = Vue;
+createApp({
+    data() {
+        return {
+            routes: [], activeRouteId: null, map: null, mapLayers: [],
+            colors: ['#0056d6','#00a859','#ffd100','#e31b23','#7b2cbf','#ff7a00','#00a6c8','#2ecc71','#ff4d6d','#4361ee']
+        }
+    },
+    mounted() { this.initMap(); this.loadData(); },
+    methods: {
+        getRouteColor(id) { return this.colors[(Number(id)-1) % this.colors.length]; },
+        initMap() {
+            this.map = L.map('map', { zoomControl:true }).setView([-7.2504,112.7688],12);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution:'Tiles &copy; Esri' }).addTo(this.map);
+        },
+        async loadData() {
+            try { const response = await axios.get('./routes.json'); this.routes = response.data; }
+            catch(error) { alert('Gagal memuat routes.json. Pastikan file routes.json berada di folder yang sama dan jalankan lewat Local Server.'); }
+        },
+        bersihkanPeta() { this.mapLayers.forEach(layer => this.map.removeLayer(layer)); this.mapLayers = []; },
+        async pilihRute(route) {
+            this.activeRouteId = route.id_rute; this.bersihkanPeta();
+            let warna = this.getRouteColor(route.id_rute);
+            route.waypoints.forEach((point,index) => {
+                let isDepot = String(point.nama).toUpperCase().includes('DEPOT');
+                let markerColor = isDepot ? '#e31b23' : warna;
+                let labelHtml = isDepot ? '<div class="nomor-depot">DEPOT<br>' + (index === 0 ? 'START' : 'END') + '</div>' : '<div class="nomor-titik" style="background:'+warna+'">'+index+'</div>';
+                let marker = L.circleMarker([point.lat,point.lng], { color:'#fff', radius:isDepot?12:8, fillColor:markerColor, fillOpacity:.9, weight:3 }).addTo(this.map);
+                marker.bindPopup(`<b>${point.nama}</b><br>Urutan: ${isDepot ? 'Depot' : index}<br>Demand: ${Number(point.demand).toLocaleString('id-ID')} Liter`);
+                this.mapLayers.push(marker);
+                let label = L.marker([point.lat,point.lng], { icon:L.divIcon({ className:'', html:labelHtml, iconSize:isDepot?[58,58]:[32,32], iconAnchor:isDepot?[29,29]:[16,16] }), interactive:false }).addTo(this.map);
+                this.mapLayers.push(label);
+            });
+            let coordinatesString = route.waypoints.map(p => `${p.lng},${p.lat}`).join(';');
+            let osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordinatesString}?overview=full&geometries=geojson`;
+            try {
+                let res = await axios.get(osrmUrl); let geojsonLine = res.data.routes[0].geometry;
+                let routeLine = L.geoJSON(geojsonLine, { style: { color:warna, weight:5, opacity:.9 } }).addTo(this.map);
+                this.mapLayers.push(routeLine); this.map.fitBounds(routeLine.getBounds(), { padding:[55,55] });
+            } catch(err) { console.error('OSRM Error:',err); alert('Gagal mengambil jalur dari OSRM. Coba ulangi beberapa saat lagi.'); }
+        },
+        tampilkanSemuaRute() { alert('Fitur semua rute bisa ditambahkan, tetapi OSRM gratis memiliki batas pemakaian.'); this.activeRouteId=null; }
+    }
+}).mount('#app');
+</script>
+</body>
+</html>
